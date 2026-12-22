@@ -1,0 +1,55 @@
+name: SCL CP8D flow
+# Runs in the PUBLIC repo (free minutes). The licensed kit + flow live in the PRIVATE repo,
+# fetched at runtime with KIT_PAT. All kit-derived outputs are pushed to the PRIVATE repo only.
+# Public log shows stage banners + PASS/FAIL only. No artifacts are uploaded.
+on:
+  workflow_dispatch:
+    inputs:
+      stages:
+        description: "stages (synth fp pdn place cts route sta gds drc lvs frame chip)"
+        default: "synth fp pdn place cts route sta gds drc lvs frame"
+      tag:
+        description: "run tag (private repo runs/<tag>)"
+        default: "RUN"
+      extra_env:
+        description: "extra env, e.g. PL_TARGET_DENSITY=0.5"
+        default: ""
+permissions:
+  contents: read
+concurrency: flow
+jobs:
+  flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Fetch private design + kit
+        env:
+          KIT_PAT: ${{ secrets.KIT_PAT }}
+        run: |
+          git clone -q --depth 1 "https://x-access-token:${KIT_PAT}@github.com/silicon-valley-mafia/scl-i2c-pwm-controller-private.git" w
+          echo "fetched private repo"
+      - name: Pull OpenLane v1.0.2 image
+        run: docker pull -q ghcr.io/the-openroad-project/openlane:ff5509f65b17bfa4068d5336495ab1718987ff69-amd64
+      - name: Run flow (quiet)
+        working-directory: w
+        run: |
+          mkdir -p runs/${{ inputs.tag }}
+          set +e
+          docker run --rm -u $(id -u):$(id -g) -v "$PWD":/work -w /work \
+            -e STAGES="${{ inputs.stages }}" -e RUN_DIR=/work/runs/${{ inputs.tag }} \
+            ghcr.io/the-openroad-project/openlane:ff5509f65b17bfa4068d5336495ab1718987ff69-amd64 \
+            bash -c "${{ inputs.extra_env }} bash flow/run_flow.sh" > runs/${{ inputs.tag }}/console.log 2>&1
+          rc=$?
+          grep -E '^=+ [a-z]+ =+$|^FLOW (DONE|FAILED)' runs/${{ inputs.tag }}/console.log || true
+          echo "flow exit $rc"
+          echo "$rc" > runs/${{ inputs.tag }}/exit_code
+      - name: Push results to private repo
+        if: always()
+        working-directory: w
+        run: |
+          git config user.name "scl-flow-bot"
+          git config user.email "scl-flow-bot@users.noreply.github.com"
+          git add -f runs/${{ inputs.tag }}
+          git commit -q -m "flow ${{ inputs.tag }}: ${{ inputs.stages }} (public run ${{ github.run_id }})" || exit 0
+          for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
+          echo "pushed"
