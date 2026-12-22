@@ -31,7 +31,7 @@ gate driving (with an external gate driver), servo-style test signals in teachin
 | CLK | in | system clock, 1–20 MHz | IPAD00 |
 | RST_N | in | async active-low reset | IPSH00 (Schmitt) |
 | SCL | in | I2C clock | IPSH00 (Schmitt) |
-| SDA | bidir | I2C data, open-drain (pad drives 0 or tri-states) | BPT bidir, OE = sda_oe, A = 0 |
+| SDA | bidir | I2C data, open-drain (pad drives 0 or tri-states) | BPT101: IO = CORE = sda_oen (active-low enable), CORE1 = sda_in |
 | A0, A1 | in | I2C address select | IPAD00 |
 | FAULT_N | in | external fault, active low | IPSH00 |
 | PWM0–PWM3 | out | PWM outputs | OTPD02 (4 mA) |

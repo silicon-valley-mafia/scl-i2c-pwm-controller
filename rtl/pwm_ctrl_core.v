@@ -21,12 +21,14 @@ module pwm_ctrl_core (
     input  wire [1:0] addr_sel,   // I2C address = 0x48 + addr_sel
     input  wire       scl_in,
     input  wire       sda_in,
-    output wire       sda_oe,     // drive SDA pad low when 1
+    output wire       sda_oen,    // SDA pad enable, ACTIVE LOW: 0 = drive pad low, 1 = release (feeds BPT101 IO and CORE)
     input  wire       fault_n,    // active-low external fault
     output reg  [3:0] pwm,
     output wire       irq_n       // low while fault latched
 );
     // ------------------------------------------------------------ I2C
+    wire       sda_oe;            // 1 = pull SDA low
+    assign sda_oen = ~sda_oe;     // BPT101: IO=1 tri-states, PAD=CORE when IO=0, so CORE=IO=~sda_oe drives 0
     wire [7:0] ra, wd;
     wire       we, rack;
     reg  [7:0] rd;

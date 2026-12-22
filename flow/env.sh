@@ -19,5 +19,7 @@ export PLACE_SITE=CORE
 export PL_TARGET_DENSITY=${PL_TARGET_DENSITY:-0.50}   # min legal ~0.47 at this die; low = spread for 2-layer routing
 # core block: sits inside the 3 mm frame opening (304.9 .. 2695.1)
 export DIE_AREA="${DIE_AREA:-0 0 2380 2380}"     # opening is 2390.2 um
-export CORE_AREA="${CORE_AREA:-80 80 2300 2300}"
+export CORE_AREA="${CORE_AREA:-110 80 2270 2300}"   # x margin 110 keeps the pdn rings inside the 2380 die (80 put VDD at x=-26)
+export CHIP_OFFSET="${CHIP_OFFSET:-310 310}"          # core block origin inside the 3 mm frame opening
+export CHIP_TOP="${CHIP_TOP:-PWMCHIP}"               # becomes the silicon number (e.g. OS00xx) at tape-out
 export RTL_FILES="rtl/i2c_slave.v rtl/pwm_ctrl_core.v"

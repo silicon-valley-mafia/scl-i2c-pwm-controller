@@ -5,14 +5,14 @@ module tb_pwm_ctrl;
     always #50 clk = ~clk;                 // 10 MHz system clock
 
     reg  m_scl = 1, m_sda = 1;             // master drives (1 = release)
-    wire sda_oe;
-    wire sda = (~m_sda | sda_oe) ? 1'b0 : 1'b1;   // open-drain wired-AND with pull-up
+    wire sda_oen;
+    wire sda = (~m_sda | ~sda_oen) ? 1'b0 : 1'b1;   // open-drain wired-AND with pull-up
     wire scl = m_scl;
     wire [3:0] pwm;
     wire irq_n;
 
     pwm_ctrl_core dut (.clk(clk), .rst_n(rst_n), .addr_sel(2'b01),
-        .scl_in(scl), .sda_in(sda), .sda_oe(sda_oe),
+        .scl_in(scl), .sda_in(sda), .sda_oen(sda_oen),
         .fault_n(fault_n), .pwm(pwm), .irq_n(irq_n));
 
     localparam [6:0] ADDR = 7'h49;

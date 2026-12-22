@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       stages:
-        description: "stages (synth fp pdn place cts route sta gds drc lvs frame chip)"
-        default: "synth fp pdn place cts route sta gds drc lvs frame"
+        description: "stages (sim synth fp pdn place cts route sta gds drc lvs frame chip chipdrc chiplvs shots)"
+        default: "sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots"
       tag:
         description: "run tag (private repo runs/<tag>)"
         default: "RUN"
