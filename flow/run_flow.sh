@@ -13,6 +13,7 @@ st() { echo; echo "==================== $1 ===================="; }
 fail() { echo "FLOW FAILED at $1"; exit 1; }
 has() { [[ " $STAGES " == *" $1 "* ]]; }
 
+if has sim && ! command -v iverilog >/dev/null; then st sim; echo "iverilog not in this image: RTL sim is run on the host (workflow step / run_local.sh)"; STAGES=${STAGES/sim/}; fi
 if has sim; then st sim
   iverilog -g2005 -o /tmp/tb_pwm tb/tb_pwm_ctrl.v $RTL_FILES > $RUN_DIR/logs/sim.log 2>&1 && vvp /tmp/tb_pwm >> $RUN_DIR/logs/sim.log 2>&1
   tail -5 $RUN_DIR/logs/sim.log; grep -q "ALL TESTS PASSED" $RUN_DIR/logs/sim.log || fail sim
