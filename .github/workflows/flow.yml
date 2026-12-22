@@ -64,21 +64,30 @@ jobs:
         run: |
           T=runs/${{ inputs.tag }}/drc030; mkdir -p $T
           . /etc/os-release; echo "host OS      : $PRETTY_NAME" | tee $T/host.txt
-          U=Ubuntu-${VERSION_ID%%.*}; ok=""
+          ok=""
           for v in 0.30.5 0.30.6 0.30.7 0.30.4 0.30.3 0.30.2 0.30.1 0.30.0; do
-            curl -fsSL -o /tmp/kl.deb "https://www.klayout.org/downloads/$U/klayout_${v}-1_amd64.deb" && { ok=$v; break; }
+            curl -fsSL -o kl.deb "https://www.klayout.org/downloads/Ubuntu-24/klayout_${v}-1_amd64.deb" && { ok=$v; break; }
           done
-          [ -n "$ok" ] || { echo "no KLayout 0.30 package found for $U"; exit 1; }
-          sudo apt-get update -qq > /dev/null 2>&1; sudo apt-get install -y -qq /tmp/kl.deb > /dev/null 2>&1
-          echo "tool         : $(klayout -v)" | tee -a $T/host.txt
-          DECK=$(find $GITHUB_WORKSPACE/kit -name cp8d_drc.drc | head -1)
-          echo "deck md5     : $(md5sum $DECK | cut -d' ' -f1)" >> $T/host.txt
+          [ -n "$ok" ] || { echo "no KLayout 0.30 Ubuntu-24 package found"; exit 1; }
+          echo "container    : ubuntu:24.04, klayout_${ok}-1_amd64.deb from klayout.org" | tee -a $T/host.txt
+          cp $(find $GITHUB_WORKSPACE/kit -name cp8d_drc.drc | head -1) deck.drc
+          echo "deck md5     : $(md5sum deck.drc | cut -d' ' -f1)" >> $T/host.txt
+          cat > drc030.sh <<'EOF'
+          set -e
+          apt-get update -qq > /dev/null 2>&1; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./kl.deb > /dev/null 2>&1
+          echo "tool         : $(klayout -v)" >> $T/host.txt
           for g in submission/*/*.gds; do
             b=$(basename $g .gds); top=${b%%_*}
             echo "gds md5      : $(md5sum $g | cut -d' ' -f1)  $b.gds" >> $T/host.txt
-            klayout -b -r $DECK -rd input=$PWD/$g -rd top_cell=$top -rd report1=$PWD/$T/${b}_drc.lyrdb > $T/${b}_drc.log 2>&1; echo "exit $?" >> $T/${b}_drc.log
-            python3 flow/drc_summary.py $T/${b}_drc.lyrdb > $T/${b}_drc_summary.txt 2>&1
-            echo "$b: $(head -1 $T/${b}_drc_summary.txt)"
+            set +e; klayout -b -r deck.drc -rd input=/w/$g -rd top_cell=$top -rd report1=/w/$T/${b}_drc.lyrdb > $T/${b}_drc.log 2>&1; echo "exit $?" >> $T/${b}_drc.log; set -e
+          done
+          EOF
+          docker run --rm -v "$PWD":/w -w /w -e T=$T ubuntu:24.04 bash drc030.sh
+          sudo chown -R $(id -u):$(id -g) $T; rm -f kl.deb deck.drc drc030.sh
+          cat $T/host.txt
+          for r in $T/*_drc.lyrdb; do
+            python3 flow/drc_summary.py $r > ${r%.lyrdb}_summary.txt 2>&1
+            echo "$(basename $r): $(head -1 ${r%.lyrdb}_summary.txt)"
           done
       - name: Design deck (.pptx) for the tape-out upload
         if: always()
