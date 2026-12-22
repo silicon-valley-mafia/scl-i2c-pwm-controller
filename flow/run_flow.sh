@@ -40,9 +40,11 @@ if has drc; then st drc
   python3 flow/drc_summary.py $RUN_DIR/reports/klayout_drc.lyrdb | tee $RUN_DIR/reports/klayout_drc_summary.txt
 fi
 if has lvs; then st lvs
+  # the generated CDL does `.include core_iolib_cp8d.cdl` relative to itself: provide it, then remove the kit copy
+  cp $LIBDIR/cdl/core_iolib_cp8d.cdl $(dirname $CDLIN)/
   ( cd $G && klayout -b -r $PDK_ROOT/$PDK/libs.tech/klayout/tech/lvs/lvs_os_scl_cp8d.lvs -rd input=$GDSIN -rd top_cell=$TOP \
      -rd schematic1=$CDLIN -rd target_netlist1=$G/${TOP}_extracted.cir -rd report=$RUN_DIR/reports/lvs.lvsdb ) > $RUN_DIR/logs/lvs.log 2>&1
-  echo "lvs exit $?"; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/lvs.log | tail -15
+  echo "lvs exit $?"; rm -f $(dirname $CDLIN)/core_iolib_cp8d.cdl; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/lvs.log | tail -15
 fi
 if has frame; then st frame
   klayout -b -r flow/frame_dump.py -rd gds=$PADFRAME/pad_frame_gds/frame3mmx3mm.gds > $RUN_DIR/reports/frame3mm_dump.txt 2>&1
