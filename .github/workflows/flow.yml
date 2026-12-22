@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       stages:
-        description: "stages (sim synth fp pdn place cts route sta gds drc lvs frame chip chipdrc chiplvs shots)"
-        default: "sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots"
+        description: "stages (sim synth fp pdn place cts route sta gds drc lvs frame chip chipdrc chiplvs shots tapeout)"
+        default: "sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots tapeout"
       tag:
         description: "run tag (private repo runs/<tag>)"
         default: "RUN"
       extra_env:
-        description: "extra env, e.g. PL_TARGET_DENSITY=0.5"
+        description: "extra env, e.g. SILICON_NO=OS0012 SN_GDS=echip-portal/OS0012.gds"
         default: ""
 permissions:
   contents: read
