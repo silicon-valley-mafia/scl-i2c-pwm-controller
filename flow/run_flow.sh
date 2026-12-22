@@ -126,6 +126,7 @@ if has tapeout; then st tapeout
   SN=${SILICON_NO:-OSXXXX}; BASE=${SN}_${DESIGN_TAG:-I2CPWM}_${TAPEOUT_DATE:-$(date +%d%m%Y)}_${DESIGN_VER:-v1}
   TO=$RUN_DIR/tapeout; mkdir -p $TO
   klayout -b -r flow/tapeout.py -rd chip_gds=$CH/$CTOP.gds -rd sn=$SN -rd sn_gds=${SN_GDS:-} -rd sn_xy=${SN_XY:-} \
+     -rd kit_gds=$PADFRAME/pad_frame_gds/frame3mmx3mm.gds:$PADFRAME/klayout/gds/io_pad_cp8d.gds \
      -rd out_gds=$TO/$BASE.gds > $TO/${BASE}_assembly.txt 2>&1; rc=$?
   cat $TO/${BASE}_assembly.txt; [ $rc = 0 ] || [ "${TAPEOUT_FORCE:-0}" = 1 ] || fail tapeout
   DECK=$PDK_ROOT/$PDK/libs.tech/klayout/tech/drc/cp8d_drc.drc
@@ -138,6 +139,8 @@ if has tapeout; then st tapeout
     echo "tool         : $(klayout -v 2>/dev/null)"
     echo "run (UTC)    : $(date -u '+%Y-%m-%d %H:%M')"
     echo "gds md5      : $(md5sum $TO/$BASE.gds | cut -d' ' -f1)"
+    echo; echo "---- layout checks (flow/tapeout.py) ----"
+    grep -E "final bbox|grid check|SCL-supplied|created by|BBOX_OK|SILICON_NO_BLOCK" $TO/${BASE}_assembly.txt
     echo
     python3 flow/drc_summary.py $TO/${BASE}_drc.lyrdb
     echo
