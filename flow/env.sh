@@ -1,5 +1,12 @@
 # env.sh -- design + PDK settings for the CP8D flow (sourced by run_flow.sh)
-export PDK_ROOT=$PWD/pdk          # always the repo copy (the container presets /build/pdk)
+# SCL_KIT = root of a silicon-valley-mafia/SCL_0.8-um-PDK clone (contains SCL_CP8D_PDK_v1/).
+# Same layout as SCL's own download, so on W0 point it at the folder holding SCL_CP8D_PDK_v1.
+# PDK_ROOT is always derived here (the OpenLane container presets PDK_ROOT=/build/pdk; sclenv/cadence set it too).
+export SCL_KIT=${SCL_KIT:-/kit}
+[ -d "$SCL_KIT/SCL_CP8D_PDK_v1" ] || { echo "SCL_KIT=$SCL_KIT has no SCL_CP8D_PDK_v1/"; exit 2; }
+export PDK_ROOT=$SCL_KIT/SCL_CP8D_PDK_v1/digital_cp8d/my_dtech_cp8d/Open_Source_SCL_0.8micron_PDK_digital/open_source_scl_cp8d/open_pdks
+export PADFRAME=$SCL_KIT/SCL_CP8D_PDK_v1/PadFrame_cp8d/Padframe_database
+export SCL_SCRIPTS=$PDK_ROOT/scl_cp8d/libs.ref/digital_cp8d/project_scl_cp8d/sample_project_files_cp8d/5_klayout/script
 export PDK=scl_cp8d
 export LIBDIR=$PDK_ROOT/$PDK/libs.ref/digital_cp8d
 export TECHLEF=$PDK_ROOT/$PDK/libs.tech/openlane/digital_cp8d/lef/tech_cp8d.lef

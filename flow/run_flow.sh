@@ -25,11 +25,11 @@ done
 if has sta; then cat $RUN_DIR/reports/sta_wns.rpt $RUN_DIR/reports/area.rpt; head -70 $RUN_DIR/reports/sta_setup.rpt; fi
 
 if has gds; then st gds
-  python3 pdk/scripts/verilog2spice.py -spice $LIBDIR/cdl/core_iolib_cp8d.cdl \
+  python3 $SCL_SCRIPTS/verilog2spice.py -spice $LIBDIR/cdl/core_iolib_cp8d.cdl \
      -verilog $RUN_DIR/results/routing/${DESIGN_NAME}_rt_pwr.v -output $G/$TOP.cdl \
      -pos_pwr VDD -neg_pwr GROUND -delimiter > $RUN_DIR/logs/cdl.log 2>&1 || { cat $RUN_DIR/logs/cdl.log; fail cdl; }
   klayout -b -zz -rd in_def=$RUN_DIR/results/routing/${DESIGN_NAME}_rt.def -rd out_gds=$G/$TOP.gds \
-     -r pdk/scripts/def2gds.py > $RUN_DIR/logs/gds.log 2>&1 || { cat $RUN_DIR/logs/gds.log; fail gds; }
+     -r $SCL_SCRIPTS/def2gds.py > $RUN_DIR/logs/gds.log 2>&1 || { cat $RUN_DIR/logs/gds.log; fail gds; }
   tail -3 $RUN_DIR/logs/gds.log; ls -l $G
 fi
 GDSIN=${GDSIN:-$G/$TOP.gds}
@@ -45,7 +45,7 @@ if has lvs; then st lvs
   echo "lvs exit $?"; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/lvs.log | tail -15
 fi
 if has frame; then st frame
-  klayout -b -r flow/frame_dump.py -rd gds=pdk/padframe/frame3mmx3mm.gds > $RUN_DIR/reports/frame3mm_dump.txt 2>&1
+  klayout -b -r flow/frame_dump.py -rd gds=$PADFRAME/pad_frame_gds/frame3mmx3mm.gds > $RUN_DIR/reports/frame3mm_dump.txt 2>&1
   head -150 $RUN_DIR/reports/frame3mm_dump.txt
 fi
 if has chip; then st chip
