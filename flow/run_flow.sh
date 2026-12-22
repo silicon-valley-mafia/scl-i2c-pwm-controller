@@ -1,10 +1,10 @@
 #!/bin/bash
 # run_flow.sh -- RTL -> GDS on SCL CP8D inside the OpenLane v1.0.2 container (openroad/yosys/klayout)
-# STAGES: space-separated subset of "synth fp pdn place cts route sta gds drc lvs frame chip"
+# STAGES: space-separated subset of "sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots tapeout"
 set -o pipefail
 cd "$(dirname "$0")/.."
 source flow/env.sh
-STAGES=${STAGES:-"sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots"}
+STAGES=${STAGES:-"sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots tapeout"}
 mkdir -p $RUN_DIR/{logs,reports} $RUN_DIR/results/{synthesis,floorplan,placement,cts,routing,gds}
 export PATH=/build/bin:$PATH
 G=$RUN_DIR/results/gds
@@ -75,7 +75,8 @@ if has chipdrc; then st chipdrc
      -rd report1=$RUN_DIR/reports/chip_drc.lyrdb > $RUN_DIR/logs/chip_drc.log 2>&1 || { tail -30 $RUN_DIR/logs/chip_drc.log; fail chipdrc; }
   python3 flow/drc_summary.py $RUN_DIR/reports/chip_drc.lyrdb | tee $RUN_DIR/reports/chip_drc_summary.txt
 fi
-if has chiplvs; then st chiplvs
+# chip_lvs <gds> <top> <cdl> <tag>: KLayout LVS of a full chip (pads + core) run inside $CH
+chip_lvs() {
   # pad netlist with its W='W' resistor subckts turned into RNW/RPP.. resistor devices the deck extracts
   python3 flow/cdl_fix.py $PADFRAME/klayout/lvs_cdl/io_pad_cp8d.cdl > $CH/io_pad_cp8d.cdl 2> $RUN_DIR/logs/cdl_fix.log; cat $RUN_DIR/logs/cdl_fix.log
   # stdcell views only: drop W/L-parameterised subckts and every pad subckt that io_pad_cp8d.cdl defines (no redefinition)
@@ -87,11 +88,13 @@ if has chiplvs; then st chiplvs
   sed "/^#=== COMPARE/i $(for c in ${LVS_BLANK-IPSH00}; do printf 'blank_circuit(\"%s\")\\n' $c; done)" \
       $PDK_ROOT/$PDK/libs.tech/klayout/tech/lvs/lvs_os_scl_cp8d.lvs > /tmp/chip_lvs.lvs
   grep -n "blank_circuit" /tmp/chip_lvs.lvs
-  ( cd $CH && klayout -b -r /tmp/chip_lvs.lvs -rd input=$CH/$CTOP.gds -rd top_cell=$CTOP \
-     -rd schematic1=$CH/$CTOP.cdl -rd target_netlist1=$CH/${CTOP}_extracted.cir -rd report=$RUN_DIR/reports/chip_lvs.lvsdb ) > $RUN_DIR/logs/chip_lvs.log 2>&1
-  echo "chip lvs exit $?"; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/chip_lvs.log | tail -20
-fi
-rm -f $CH/io_pad_cp8d.cdl $CH/core_iolib_cp8d.cdl      # kit files are never kept in run outputs
+  ( cd $CH && klayout -b -r /tmp/chip_lvs.lvs -rd input=$1 -rd top_cell=$2 \
+     -rd schematic1=$3 -rd target_netlist1=$CH/${2}_extracted.cir -rd report=$RUN_DIR/reports/$4.lvsdb ) > $RUN_DIR/logs/$4.log 2>&1
+  echo "$4 exit $?"; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/$4.log | tail -20
+  rm -f $CH/io_pad_cp8d.cdl $CH/core_iolib_cp8d.cdl      # kit files are never kept in run outputs
+}
+has chiplvs && { st chiplvs; chip_lvs $CH/$CTOP.gds $CTOP $CH/$CTOP.cdl chip_lvs; }
+
 if has shots; then st shots
   IM=$RUN_DIR/images; mkdir -p $IM
   LYP=$(ls $PDK_ROOT/$PDK/libs.tech/klayout/tech/*.lyp 2>/dev/null | head -1)
@@ -116,5 +119,42 @@ if has shots; then st shots
     shot $CH/$CTOP.gds 12_chip_top_outputs "300,2550,1350,3000"
   fi
   ls -l $IM
+fi
+# ---------------------------------------------------------------- tape-out package (eChipHub procedure, section 3)
+# SILICON_NO=OSxxxx SN_GDS=echip-portal/<block>.gds [SN_XY=x,y] DESIGN_TAG= DESIGN_VER= TAPEOUT_DATE=ddmmyyyy
+if has tapeout; then st tapeout
+  SN=${SILICON_NO:-OSXXXX}; BASE=${SN}_${DESIGN_TAG:-I2CPWM}_${TAPEOUT_DATE:-$(date +%d%m%Y)}_${DESIGN_VER:-v1}
+  TO=$RUN_DIR/tapeout; mkdir -p $TO
+  klayout -b -r flow/tapeout.py -rd chip_gds=$CH/$CTOP.gds -rd sn=$SN -rd sn_gds=${SN_GDS:-} -rd sn_xy=${SN_XY:-} \
+     -rd out_gds=$TO/$BASE.gds > $TO/${BASE}_assembly.txt 2>&1; rc=$?
+  cat $TO/${BASE}_assembly.txt; [ $rc = 0 ] || fail tapeout
+  DECK=$PDK_ROOT/$PDK/libs.tech/klayout/tech/drc/cp8d_drc.drc
+  klayout -b -r $DECK -rd input=$TO/$BASE.gds -rd top_cell=$SN -rd report1=$TO/${BASE}_drc.lyrdb > $RUN_DIR/logs/tapeout_drc.log 2>&1 || fail tapeout_drc
+  {
+    echo "DRC REPORT -- $BASE.gds"
+    echo "top cell     : $SN"
+    echo "rule deck    : SCL CP8D KLayout DRC deck cp8d_drc.drc (SCL_0.8-um-PDK, digital_cp8d open_pdks)"
+    echo "deck md5     : $(md5sum $DECK | cut -d' ' -f1)"
+    echo "tool         : $(klayout -v 2>/dev/null)"
+    echo "run (UTC)    : $(date -u '+%Y-%m-%d %H:%M')"
+    echo "gds md5      : $(md5sum $TO/$BASE.gds | cut -d' ' -f1)"
+    echo
+    python3 flow/drc_summary.py $TO/${BASE}_drc.lyrdb
+    echo
+    echo "---- DRC run log ----"
+    cat $RUN_DIR/logs/tapeout_drc.log
+  } > $TO/${BASE}_drc.txt
+  sed -n 1,12p $TO/${BASE}_drc.txt
+  sed "s/^\.SUBCKT $CTOP /.SUBCKT $SN /;s/^\.ENDS $CTOP/.ENDS $SN/" $CH/$CTOP.cdl > $CH/$SN.cdl
+  chip_lvs $TO/$BASE.gds $SN $CH/$SN.cdl tapeout_lvs
+  grep -q "Netlists match" $RUN_DIR/logs/tapeout_lvs.log && cp $RUN_DIR/logs/tapeout_lvs.log $TO/${BASE}_lvs.log
+  ( cd $TO && md5sum $BASE.gds > ${BASE}_md5.txt && cat ${BASE}_md5.txt )
+  LYP=$(ls $PDK_ROOT/$PDK/libs.tech/klayout/tech/*.lyp 2>/dev/null | head -1); mkdir -p $RUN_DIR/images
+  klayout -b -r flow/shots.py -rd inp=$TO/$BASE.gds -rd out=$RUN_DIR/images/13_tapeout_full.png -rd lyp=$LYP -rd lefs= -rd box= >> $RUN_DIR/logs/shots.log 2>&1 && echo "image 13" || echo "image 13 FAILED"
+  BB=$(grep -o "SNBOX [-0-9.,]*" $TO/${BASE}_assembly.txt | cut -d" " -f2)
+  [ -n "$BB" ] && { klayout -b -r flow/shots.py -rd inp=$TO/$BASE.gds -rd out=$RUN_DIR/images/14_silicon_no_block.png -rd lyp=$LYP -rd lefs= -rd box=$BB >> $RUN_DIR/logs/shots.log 2>&1 && echo "image 14" || echo "image 14 FAILED"; }
+  cp $RUN_DIR/images/13_tapeout_full.png $TO/${BASE}_layout.png 2>/dev/null
+  python3 flow/pack.py "$TO/${BASE}_design_files.zip" "$RUN_DIR"
+  ls -l $TO
 fi
 echo "FLOW DONE"
