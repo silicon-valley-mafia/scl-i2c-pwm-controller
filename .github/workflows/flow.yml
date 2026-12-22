@@ -58,6 +58,16 @@ jobs:
           grep -E '^=+ [a-z]+ =+$|^FLOW (DONE|FAILED)' runs/${{ inputs.tag }}/console.log || true
           echo "flow exit $rc"
           echo "$rc" > runs/${{ inputs.tag }}/exit_code
+      - name: Design deck (.pptx) for the tape-out upload
+        if: always()
+        working-directory: w
+        run: |
+          T=runs/${{ inputs.tag }}
+          [ -d $T/tapeout ] && [ -d $T/images ] || { echo "no tapeout/images, skipped"; exit 0; }
+          pip install -q python-pptx > /dev/null 2>&1
+          SN=$(ls $T/tapeout/*.gds | head -1 | xargs -n1 basename | cut -d_ -f1)
+          B=$(ls $T/tapeout/*.gds | head -1 | xargs -n1 basename | sed 's/\.gds$//')
+          python3 flow/make_ppt.py $T/images $T/tapeout/${B}_presentation.pptx $SN
       - name: Archive + delete earlier public runs (complete logs go to the private repo)
         if: always()
         working-directory: w
