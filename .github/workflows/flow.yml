@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       stages:
-        description: "stages (sim synth fp pdn place cts route sta gds drc lvs frame chip chipdrc chiplvs shots tapeout; host-only: drc030)"
+        description: "stages (sim synth fp pdn place cts route sta gds drc lvs frame chip chipdrc chiplvs shots tapeout; host-only: gls drc030; extra checks: equiv stacorners power antenna maxwidth)"
         default: "sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots tapeout"
       tag:
         description: "run tag (private repo runs/<tag>)"
@@ -58,6 +58,30 @@ jobs:
           grep -E '^=+ [a-z]+ =+$|^FLOW (DONE|FAILED)' runs/${{ inputs.tag }}/console.log || true
           echo "flow exit $rc"
           echo "$rc" > runs/${{ inputs.tag }}/exit_code
+      - name: Gate-level simulation of the routed netlist (Icarus, host)
+        if: contains(inputs.stages, 'gls')
+        timeout-minutes: 90
+        working-directory: w
+        run: |
+          W=$PWD; T=runs/${{ inputs.tag }}; R=$T/results/routing; mkdir -p $T/logs $T/reports
+          [ -f $R/pwm_ctrl_rt_sim.v ] || { echo "no routed netlist in $R"; exit 1; }
+          command -v iverilog > /dev/null || sudo apt-get install -y -qq iverilog > /dev/null 2>&1
+          CELLS=$(find $GITHUB_WORKSPACE/kit -path '*digital_cp8d/verilog/cp8d.v' | head -1)
+          G=/tmp/gls; rm -rf $G; mkdir -p $G
+          sed 's/^module pwm_ctrl_core (/module pwm_ctrl_core_gate (/' $R/pwm_ctrl_rt_sim.v > $G/gate.v
+          S=$T/reports/gls_summary.txt; echo "GATE-LEVEL SIMULATION -- tb/tb_pwm_ctrl.v on results/routing/pwm_ctrl_rt_sim.v + kit cp8d.v ($(iverilog -V 2>&1 | head -1))" > $S
+          bad=0
+          gls() { m=$1; sdf=$2; shift 2
+            if [ -n "$sdf" ]; then [ -f $R/$sdf ] || { echo "$m: SKIPPED ($sdf missing)" | tee -a $S; return; }; cp $R/$sdf $G/gls.sdf; fi
+            ( cd $G && iverilog -g2005 "$@" -o $m.vvp $CELLS gate.v $W/flow/gls_wrap.v $W/tb/tb_pwm_ctrl.v > $m.log 2>&1 && timeout 3000 vvp $m.vvp >> $m.log 2>&1 )
+            cp $G/$m.log $T/logs/gls_$m.log
+            if grep -q "ALL TESTS PASSED" $G/$m.log; then r=PASS; else r=FAIL; bad=1; fi
+            echo "$m: $r  $(grep -E '^RESULT' $G/$m.log | tail -1)  sdf=${sdf:-none}  $(grep -ciE 'sdf.*(warn|error)' $G/$m.log) sdf warnings" | tee -a $S; }
+          gls zero_delay "" -Dfunctional
+          gls sdf_typ pwm_ctrl_rt.sdf -gspecify -DSDF_FILE
+          gls sdf_min pwm_ctrl_rt_min.sdf -gspecify -DSDF_FILE
+          gls sdf_max pwm_ctrl_rt_max.sdf -gspecify -DSDF_FILE
+          [ $bad = 0 ] || { echo "GLS: at least one mode failed"; exit 1; }
       - name: DRC with KLayout 0.30.x (host) on the submission GDS
         if: contains(inputs.stages, 'drc030')
         working-directory: w
