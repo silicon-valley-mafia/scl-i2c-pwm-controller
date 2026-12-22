@@ -46,5 +46,10 @@ Timing is indicative only: the SCL RC extraction data are known to be defective.
 - Kit defect: the IPSH00 pad layout contains devices its CDL lacks, so IPSH00 is compared by pins only
   (`LVS_BLANK`, default "IPSH00"); its connections to pads and core are still checked.
 
+## Tape-out stage (run p1, 2026-12-22)
+Full flow re-run end to end with the new `tapeout` stage: route 0 violations, setup +64.83 ns, hold +1.86 ns,
+core DRC 0 / LVS match, chip DRC 0 / LVS match, final GDS (top cell renamed) DRC 0 / LVS match, bbox
+(0,0)-(3000,3000), own geometry 100 % on the 0.005 µm grid. Upload set and checklist: `docs/TAPEOUT.md`.
+
 ## Remaining
-Silicon-number block from eChipHub, top-cell rename, named GDS + DRC report + MD5, submission (portal open until 2026-12-30).
+Silicon number + block GDS from eChipHub → one run with `SILICON_NO`/`SN_GDS` → upload (portal open until 2026-12-30).

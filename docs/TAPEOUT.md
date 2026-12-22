@@ -44,7 +44,24 @@ What the `tapeout` stage does (`flow/tapeout.py`):
 | LVS | netlists match (SCL `lvs_os_scl_cp8d.lvs`; IPSH00 compared by pins — kit layout/CDL mismatch) |
 | Application, objectives, test plan | see `SUBMISSION_INFO.md` |
 
+## Provisional package — run p1 (2026-12-22), NOT FINAL (no silicon number yet)
+Private `runs/p1/tapeout/`: `OSXXXX_I2CPWM_22122026_v1.gds` + `_drc.txt`, `_md5.txt`, `_design_files.zip`,
+`_lvs.log`, `_layout.png`, `_presentation.pptx`.
+
+| Check on the final GDS | Result |
+|---|---|
+| Top cell | `OSXXXX` (placeholder; becomes the issued number) |
+| Bbox | (0,0)-(3000,3000) µm |
+| SCL DRC | 0 violations |
+| SCL LVS (final GDS vs chip netlist) | Congratulations! Netlists match |
+| 0.005 µm grid, geometry made by this flow | 0 off-grid of 49 605 coordinates checked |
+| 0.005 µm grid, SCL-supplied geometry | 735 off-grid, all inside SCL's own pad cells (BPT101, ASPAD00, IPSH00, SPAD00, PVDD01, OTPD02, PVSS01) and the frame3mmx3mm rings, kept exactly as delivered |
+| Placement test with a dummy 116 × 40 µm block (run t1) | placed at (98,98) µm beside the SCL logo, 0 clashes, DRC 0, LVS match |
+
 ## Known deviations to declare
+- The SCL pad cells and the standard 3 mm frame rings contain coordinates on a 0.001 µm grid (e.g. BPT101
+  metal1 at x = 1.750, y = 245.949 µm). They are used unmodified as the procedure requires for the standard
+  pad frames; every shape created by this design is on the 0.005 µm grid. Ask SCL if they want this confirmed.
 - IPSH00 pad internals are compared as a black box in LVS: the kit's IPSH00 layout contains devices its CDL
   does not; all its pin connections are checked. Unmodified SCL cell.
 - Timing uses the kit's typical library; the kit RC data are approximate, so 10 MHz is set with ~65 % slack.
