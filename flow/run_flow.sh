@@ -77,7 +77,10 @@ if has chipdrc; then st chipdrc
 fi
 if has chiplvs; then st chiplvs
   [ -f $CH/io_pad_cp8d.cdl ] || cp $PADFRAME/klayout/lvs_cdl/io_pad_cp8d.cdl $CH/
-  awk 'BEGIN{IGNORECASE=1} /^\.subckt .* [WL]=/{s=1} !s{print} s&&/^\.ends/{s=0}' $LIBDIR/cdl/core_iolib_cp8d.cdl > $CH/core_iolib_cp8d.cdl
+  # stdcell views only: drop W/L-parameterised subckts and every pad subckt that io_pad_cp8d.cdl defines (no redefinition)
+  awk 'BEGIN{IGNORECASE=1} FNR==NR{ if (tolower($1)==".subckt") pad[toupper($2)]=1; next }
+       tolower($1)==".subckt" && ((toupper($2) in pad) || / [WL]=/){s=1} !s{print} s&&tolower($1)==".ends"{s=0}' \
+      $CH/io_pad_cp8d.cdl $LIBDIR/cdl/core_iolib_cp8d.cdl > $CH/core_iolib_cp8d.cdl
   ( cd $CH && klayout -b -r $PDK_ROOT/$PDK/libs.tech/klayout/tech/lvs/lvs_os_scl_cp8d.lvs -rd input=$CH/$CTOP.gds -rd top_cell=$CTOP \
      -rd schematic1=$CH/$CTOP.cdl -rd target_netlist1=$CH/${CTOP}_extracted.cir -rd report=$RUN_DIR/reports/chip_lvs.lvsdb ) > $RUN_DIR/logs/chip_lvs.log 2>&1
   echo "chip lvs exit $?"; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/chip_lvs.log | tail -20
@@ -88,7 +91,10 @@ if has shots; then st shots
   LYP=$(ls $PDK_ROOT/$PDK/libs.tech/klayout/tech/*.lyp 2>/dev/null | head -1)
   LEFS=$(ls $TECHLEF $LIBDIR/lef/*.lef 2>/dev/null | grep -v pads | tr '\n' ':')
   R=$RUN_DIR/results
-  shot() { klayout -b -r flow/shots.py -rd inp=$1 -rd out=$IM/$2.png -rd lyp=$LYP -rd lefs=$LEFS -rd box=$3 >> $RUN_DIR/logs/shots.log 2>&1 && echo "image $2" || echo "image $2 FAILED"; }
+  # DEF stages are first streamed to GDS with SCL def2gds.py (real cell layouts), then rendered like any GDS
+  shot() { local in=$1
+    case $in in *.def) klayout -b -zz -rd in_def=$in -rd out_gds=/tmp/shot_$2.gds -r $SCL_SCRIPTS/def2gds.py >> $RUN_DIR/logs/shots.log 2>&1; in=/tmp/shot_$2.gds;; esac
+    klayout -b -r flow/shots.py -rd inp=$in -rd out=$IM/$2.png -rd lyp=$LYP -rd lefs=$LEFS -rd box=$3 >> $RUN_DIR/logs/shots.log 2>&1 && echo "image $2" || echo "image $2 FAILED"; }
   shot $R/floorplan/${DESIGN_NAME}_pdn.def 01_floorplan_pdn ""
   shot $R/placement/${DESIGN_NAME}_pl.def  02_placement ""
   shot $R/cts/${DESIGN_NAME}_cts.def       03_cts ""
