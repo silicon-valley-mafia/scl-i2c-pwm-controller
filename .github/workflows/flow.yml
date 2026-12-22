@@ -40,9 +40,18 @@ jobs:
           mkdir -p runs/${{ inputs.tag }}/logs
           sudo apt-get install -y -qq iverilog > /dev/null 2>&1
           iverilog -V 2>&1 | head -1 > runs/${{ inputs.tag }}/logs/sim.log
-          iverilog -g2005 -o /tmp/tb tb/tb_pwm_ctrl.v rtl/i2c_slave.v rtl/pwm_ctrl_core.v >> runs/${{ inputs.tag }}/logs/sim.log 2>&1 && vvp /tmp/tb >> runs/${{ inputs.tag }}/logs/sim.log 2>&1
-          grep -E "^RESULT|ALL TESTS PASSED|FAIL" runs/${{ inputs.tag }}/logs/sim.log | tail -3
-          grep -q "ALL TESTS PASSED" runs/${{ inputs.tag }}/logs/sim.log
+          ${{ inputs.extra_env }}; RTL=${RTL_FILES:-rtl/i2c_slave.v rtl/pwm_ctrl_core.v}; L=runs/${{ inputs.tag }}/logs
+          echo "RTL: $RTL" >> $L/sim.log
+          iverilog -g2005 -o /tmp/tb tb/tb_pwm_ctrl.v $RTL >> $L/sim.log 2>&1 && vvp /tmp/tb >> $L/sim.log 2>&1
+          grep -E "^RESULT|ALL TESTS PASSED|FAIL" $L/sim.log | tail -3
+          grep -q "ALL TESTS PASSED" $L/sim.log
+          if [[ "$RTL" == *rtl/v2/* ]]; then
+            sed 's/\bpwm_ctrl_core\b/pwm_ctrl_core_v1/;s/\bdeadtime_gen\b/deadtime_gen_v1/g' rtl/pwm_ctrl_core.v > /tmp/v1.v
+            sed 's/\bpwm_ctrl_core\b/pwm_ctrl_core_v2/;s/\bdeadtime_gen\b/deadtime_gen_v2/g' rtl/v2/pwm_ctrl_core.v > /tmp/v2.v
+            iverilog -g2005 -o /tmp/ls tb/tb_pwm_ctrl.v flow/lockstep_wrap.v /tmp/v1.v /tmp/v2.v rtl/i2c_slave.v > $L/lockstep.log 2>&1 && vvp /tmp/ls >> $L/lockstep.log 2>&1
+            echo "lockstep: $(grep -c 'LOCKSTEP MISMATCH' $L/lockstep.log) mismatches, $(grep -c 'LOCKSTEP ARMED' $L/lockstep.log) armed, $(grep -c 'ALL TESTS PASSED' $L/lockstep.log) tb pass"
+            grep -q "LOCKSTEP ARMED" $L/lockstep.log && ! grep -q "LOCKSTEP MISMATCH" $L/lockstep.log && grep -q "ALL TESTS PASSED" $L/lockstep.log
+          fi
       - name: Pull OpenLane v1.0.2 image
         run: docker pull -q ghcr.io/the-openroad-project/openlane:ff5509f65b17bfa4068d5336495ab1718987ff69-amd64
       - name: Run flow (quiet)
