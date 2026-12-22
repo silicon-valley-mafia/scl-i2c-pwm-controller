@@ -82,7 +82,12 @@ if has chiplvs; then st chiplvs
   awk 'BEGIN{IGNORECASE=1} FNR==NR{ if (tolower($1)==".subckt") pad[toupper($2)]=1; next }
        tolower($1)==".subckt" && ((toupper($2) in pad) || / [WL]=/){s=1} !s{print} s&&tolower($1)==".ends"{s=0}' \
       $CH/io_pad_cp8d.cdl $LIBDIR/cdl/core_iolib_cp8d.cdl > $CH/core_iolib_cp8d.cdl
-  ( cd $CH && klayout -b -r $PDK_ROOT/$PDK/libs.tech/klayout/tech/lvs/lvs_os_scl_cp8d.lvs -rd input=$CH/$CTOP.gds -rd top_cell=$CTOP \
+  # LVS_BLANK: pad cells compared as black boxes (pins only). IPSH00's own layout carries devices its kit CDL lacks
+  # (kit defect, seen in run c5), so its internals can't match; its pin connections are still checked.
+  sed "/^#=== COMPARE/i $(for c in ${LVS_BLANK-IPSH00}; do printf 'blank_circuit(\"%s\")\\n' $c; done)" \
+      $PDK_ROOT/$PDK/libs.tech/klayout/tech/lvs/lvs_os_scl_cp8d.lvs > /tmp/chip_lvs.lvs
+  grep -n "blank_circuit" /tmp/chip_lvs.lvs
+  ( cd $CH && klayout -b -r /tmp/chip_lvs.lvs -rd input=$CH/$CTOP.gds -rd top_cell=$CTOP \
      -rd schematic1=$CH/$CTOP.cdl -rd target_netlist1=$CH/${CTOP}_extracted.cir -rd report=$RUN_DIR/reports/chip_lvs.lvsdb ) > $RUN_DIR/logs/chip_lvs.log 2>&1
   echo "chip lvs exit $?"; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/chip_lvs.log | tail -20
 fi
