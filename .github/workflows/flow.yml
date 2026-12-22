@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       stages:
-        description: "stages (sim synth fp pdn place cts route sta gds drc lvs frame chip chipdrc chiplvs shots tapeout)"
+        description: "stages (sim synth fp pdn place cts route sta gds drc lvs frame chip chipdrc chiplvs shots tapeout; host-only: drc030)"
         default: "sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots tapeout"
       tag:
         description: "run tag (private repo runs/<tag>)"
@@ -58,6 +58,28 @@ jobs:
           grep -E '^=+ [a-z]+ =+$|^FLOW (DONE|FAILED)' runs/${{ inputs.tag }}/console.log || true
           echo "flow exit $rc"
           echo "$rc" > runs/${{ inputs.tag }}/exit_code
+      - name: DRC with KLayout 0.30.x (host) on the submission GDS
+        if: contains(inputs.stages, 'drc030')
+        working-directory: w
+        run: |
+          T=runs/${{ inputs.tag }}/drc030; mkdir -p $T
+          . /etc/os-release; echo "host OS      : $PRETTY_NAME" | tee $T/host.txt
+          U=Ubuntu-${VERSION_ID%%.*}; ok=""
+          for v in 0.30.5 0.30.6 0.30.7 0.30.4 0.30.3 0.30.2 0.30.1 0.30.0; do
+            curl -fsSL -o /tmp/kl.deb "https://www.klayout.org/downloads/$U/klayout_${v}-1_amd64.deb" && { ok=$v; break; }
+          done
+          [ -n "$ok" ] || { echo "no KLayout 0.30 package found for $U"; exit 1; }
+          sudo apt-get update -qq > /dev/null 2>&1; sudo apt-get install -y -qq /tmp/kl.deb > /dev/null 2>&1
+          echo "tool         : $(klayout -v)" | tee -a $T/host.txt
+          DECK=$(find $GITHUB_WORKSPACE/kit -name cp8d_drc.drc | head -1)
+          echo "deck md5     : $(md5sum $DECK | cut -d' ' -f1)" >> $T/host.txt
+          for g in submission/*/*.gds; do
+            b=$(basename $g .gds); top=${b%%_*}
+            echo "gds md5      : $(md5sum $g | cut -d' ' -f1)  $b.gds" >> $T/host.txt
+            klayout -b -r $DECK -rd input=$PWD/$g -rd top_cell=$top -rd report1=$PWD/$T/${b}_drc.lyrdb > $T/${b}_drc.log 2>&1; echo "exit $?" >> $T/${b}_drc.log
+            python3 flow/drc_summary.py $T/${b}_drc.lyrdb > $T/${b}_drc_summary.txt 2>&1
+            echo "$b: $(head -1 $T/${b}_drc_summary.txt)"
+          done
       - name: Design deck (.pptx) for the tape-out upload
         if: always()
         working-directory: w
