@@ -76,7 +76,8 @@ if has chipdrc; then st chipdrc
   python3 flow/drc_summary.py $RUN_DIR/reports/chip_drc.lyrdb | tee $RUN_DIR/reports/chip_drc_summary.txt
 fi
 if has chiplvs; then st chiplvs
-  [ -f $CH/io_pad_cp8d.cdl ] || cp $PADFRAME/klayout/lvs_cdl/io_pad_cp8d.cdl $CH/
+  # pad netlist with its W='W' resistor subckts turned into RNW/RPP.. resistor devices the deck extracts
+  python3 flow/cdl_fix.py $PADFRAME/klayout/lvs_cdl/io_pad_cp8d.cdl > $CH/io_pad_cp8d.cdl 2> $RUN_DIR/logs/cdl_fix.log; cat $RUN_DIR/logs/cdl_fix.log
   # stdcell views only: drop W/L-parameterised subckts and every pad subckt that io_pad_cp8d.cdl defines (no redefinition)
   awk 'BEGIN{IGNORECASE=1} FNR==NR{ if (tolower($1)==".subckt") pad[toupper($2)]=1; next }
        tolower($1)==".subckt" && ((toupper($2) in pad) || / [WL]=/){s=1} !s{print} s&&tolower($1)==".ends"{s=0}' \
