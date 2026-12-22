@@ -14,5 +14,7 @@ report_worst_slack -max > $rpt/sta_wns.rpt
 report_worst_slack -min >> $rpt/sta_wns.rpt
 report_tns >> $rpt/sta_wns.rpt
 report_check_types -max_slew -max_capacitance -violators > $rpt/sta_drv.rpt
-report_design_area > $rpt/area.rpt
+sta::redirect_file_begin $rpt/area.rpt
+report_design_area
+sta::redirect_file_end
 write_sdf $R/routing/${N}_rt.sdf
