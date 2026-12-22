@@ -40,7 +40,7 @@ jobs:
           mkdir -p runs/${{ inputs.tag }}/logs
           sudo apt-get install -y -qq iverilog > /dev/null 2>&1
           iverilog -V 2>&1 | head -1 > runs/${{ inputs.tag }}/logs/sim.log
-          ${{ inputs.extra_env }}; RTL=${RTL_FILES:-rtl/i2c_slave.v rtl/pwm_ctrl_core.v}; L=runs/${{ inputs.tag }}/logs
+          eval "${{ inputs.extra_env }}"; RTL=${RTL_FILES:-rtl/i2c_slave.v rtl/pwm_ctrl_core.v}; L=runs/${{ inputs.tag }}/logs
           echo "RTL: $RTL" >> $L/sim.log
           iverilog -g2005 -o /tmp/tb tb/tb_pwm_ctrl.v $RTL >> $L/sim.log 2>&1 && vvp /tmp/tb >> $L/sim.log 2>&1
           grep -E "^RESULT|ALL TESTS PASSED|FAIL" $L/sim.log | tail -3
