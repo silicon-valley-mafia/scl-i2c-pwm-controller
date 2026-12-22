@@ -1,25 +1,29 @@
-# Results and status (2026-12-22)
+# Results and status (2026-12-22, run p2)
 
-| Stage | Status | Evidence |
-|---|---|---|
-| RTL simulation | ✅ 53/53 checks pass | Icarus, `tb/tb_pwm_ctrl.v` |
-| Synthesis (Yosys → CP8D typ) | ✅ 1044 cells, area 3022.16 (lib units) | async-reset FFs map to DFCL11 ×156 / DFPR11 ×39 |
-| Floorplan | ✅ 41 rows kept (alternating-row deletion) | 2300 µm die, run r3 |
-| PDN | ✅ metal1 rails + m1/m2 ring | run r3 |
-| Placement | ✅ at density 0.65 (0.45 rejected: min 0.51 at 2300 µm die) | run r3 |
-| CTS + fillers | ✅ | run r3 |
-| Global route | ✅ 16.7 % usage, 0 overflow | run r3 |
-| Detailed route | ⏳ converging (3502 → 1581 → 1486 → 1370 violations by iteration 3) when the CI job was cancelled | run r3 |
-| STA / GDS / DRC / LVS / pad frame | ⏳ not reached | — |
+Flow: Yosys 0.30 + OpenROAD + KLayout (OpenLane v1.0.2 container), run from this public repo's
+Actions; kit cloned at runtime from the private SCL_0.8-um-PDK repo; outputs kept private.
 
-## Synthesised cell mix
-ADNR00 35, AND200 16, AND300 11, AND400 3, AND500 2, AOI400 58, DFCL11 156,
-DFPR11 39, INVR00 184, MX2100 133, NND200 129, NND300 24, NND400 10, NND500 7,
-NOR200 89, NOR300 19, NOR400 2, OAI400 35, OR2100 22, OR3100 8, OR4100 1,
-ORND00 25, XNR200 30, XOR200 6.
+## Core block `pwm_ctrl_core` — SIGNOFF CLEAN
+| Check | Result |
+|---|---|
+| RTL simulation | 53/53 self-checks pass (Icarus) |
+| Synthesis | 1044 cells (195 async-reset FFs: DFCL11 156, DFPR11 39) |
+| Block size | 2380 × 2380 µm die, core 80–2300 µm, 43 rows, 51 % utilisation |
+| Detailed routing (metal1/metal2) | **0 violations**, 433 239 µm wire |
+| Setup timing @ 10 MHz (100 ns) | worst slack **+64.67 ns**, TNS 0 |
+| Hold timing | worst slack **+1.86 ns** |
+| KLayout DRC (SCL cp8d_drc.drc) | **0 violations** |
+| KLayout LVS (SCL lvs_os_scl_cp8d.lvs) | **"Congratulations! Netlists match."** |
 
-## Next run settings
-Die enlarged to the full 3 mm-frame opening (2380 µm die, core 80–2300) and
-density lowered to 0.50 so the 2-metal router has more room. Run with
-`bash flow/run_local.sh <tag>` on a machine with the licensed kit, or via the
-private CI workflow when Actions minutes are available.
+Timing is indicative only: the SCL RC extraction data are known to be defective.
+
+## Flow fixes found on the way
+- OpenLane image presets PDK_ROOT=/build/pdk → env.sh derives PDK_ROOT from SCL_KIT.
+- Placement density must exceed the utilisation of the kept rows (0.45 rejected).
+- 2-metal routing needed the full 3 mm-frame opening (2300 µm die: 1370+ violations; 2380 µm: 0).
+- `report_design_area` does not accept `>`; use sta::redirect_file_begin/end.
+- The generated CDL `.include`s the cell CDL relatively; that CDL ends with 5 parameterised
+  resistor subckts (W='W' L='L') KLayout cannot parse — a stripped temp copy is used for LVS.
+
+## Remaining
+Pad-frame integration in the SCL 3 mm frame (12 signal pads), chip-level DRC/LVS, submission.
