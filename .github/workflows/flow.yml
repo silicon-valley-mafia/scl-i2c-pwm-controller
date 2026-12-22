@@ -16,6 +16,7 @@ on:
         default: ""
 permissions:
   contents: read
+  actions: write          # archive (download) + delete earlier runs of this public repo
 concurrency: flow
 jobs:
   flow:
@@ -57,6 +58,24 @@ jobs:
           grep -E '^=+ [a-z]+ =+$|^FLOW (DONE|FAILED)' runs/${{ inputs.tag }}/console.log || true
           echo "flow exit $rc"
           echo "$rc" > runs/${{ inputs.tag }}/exit_code
+      - name: Archive + delete earlier public runs (complete logs go to the private repo)
+        if: always()
+        working-directory: w
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p runs/_actions
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs?status=completed&per_page=100" --jq '.workflow_runs[].id'); do
+            [ "$id" = "${{ github.run_id }}" ] && continue
+            gh api "repos/${{ github.repository }}/actions/runs/$id" > runs/_actions/$id.json
+            gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" > runs/_actions/$id.jobs.json
+            if gh api "repos/${{ github.repository }}/actions/runs/$id/logs" > runs/_actions/$id.logs.zip; then
+              gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$id" && echo "archived + deleted run $id"
+            else
+              rm -f runs/_actions/$id.logs.zip; echo "run $id: logs unavailable, kept"
+            fi
+          done
+          git add -f runs/_actions || true
       - name: Push results to private repo
         if: always()
         working-directory: w
