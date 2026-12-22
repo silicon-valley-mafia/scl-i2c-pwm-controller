@@ -127,7 +127,7 @@ if has tapeout; then st tapeout
   TO=$RUN_DIR/tapeout; mkdir -p $TO
   klayout -b -r flow/tapeout.py -rd chip_gds=$CH/$CTOP.gds -rd sn=$SN -rd sn_gds=${SN_GDS:-} -rd sn_xy=${SN_XY:-} \
      -rd out_gds=$TO/$BASE.gds > $TO/${BASE}_assembly.txt 2>&1; rc=$?
-  cat $TO/${BASE}_assembly.txt; [ $rc = 0 ] || fail tapeout
+  cat $TO/${BASE}_assembly.txt; [ $rc = 0 ] || [ "${TAPEOUT_FORCE:-0}" = 1 ] || fail tapeout
   DECK=$PDK_ROOT/$PDK/libs.tech/klayout/tech/drc/cp8d_drc.drc
   klayout -b -r $DECK -rd input=$TO/$BASE.gds -rd top_cell=$SN -rd report1=$TO/${BASE}_drc.lyrdb > $RUN_DIR/logs/tapeout_drc.log 2>&1 || fail tapeout_drc
   {
