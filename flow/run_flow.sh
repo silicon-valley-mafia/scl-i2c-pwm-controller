@@ -41,7 +41,9 @@ if has drc; then st drc
 fi
 if has lvs; then st lvs
   # the generated CDL does `.include core_iolib_cp8d.cdl` relative to itself: provide it, then remove the kit copy
-  cp $LIBDIR/cdl/core_iolib_cp8d.cdl $(dirname $CDLIN)/
+  # (temp copy minus the parameterised R/C model subckts W='W' L='L' that KLayout's CDL reader rejects; unused by digital cells)
+  awk 'BEGIN{IGNORECASE=1} /^\.subckt .* [WL]=/{s=1} !s{print} s&&/^\.ends/{s=0}' \
+      $LIBDIR/cdl/core_iolib_cp8d.cdl > $(dirname $CDLIN)/core_iolib_cp8d.cdl
   ( cd $G && klayout -b -r $PDK_ROOT/$PDK/libs.tech/klayout/tech/lvs/lvs_os_scl_cp8d.lvs -rd input=$GDSIN -rd top_cell=$TOP \
      -rd schematic1=$CDLIN -rd target_netlist1=$G/${TOP}_extracted.cir -rd report=$RUN_DIR/reports/lvs.lvsdb ) > $RUN_DIR/logs/lvs.log 2>&1
   echo "lvs exit $?"; rm -f $(dirname $CDLIN)/core_iolib_cp8d.cdl; grep -iE "match|mismatch|congrat|error|don.t" $RUN_DIR/logs/lvs.log | tail -15
