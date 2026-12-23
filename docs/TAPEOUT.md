@@ -44,24 +44,38 @@ What the `tapeout` stage does (`flow/tapeout.py`):
 | LVS | netlists match (SCL `lvs_os_scl_cp8d.lvs`; IPSH00 compared by pins — kit layout/CDL mismatch) |
 | Application, objectives, test plan | see `SUBMISSION_INFO.md` |
 
-## Provisional package — run p1 (2026-12-22), NOT FINAL (no silicon number yet)
-Private `runs/p1/tapeout/`: `OSXXXX_I2CPWM_22122026_v1.gds` + `_drc.txt`, `_md5.txt`, `_design_files.zip`,
-`_lvs.log`, `_layout.png`, `_presentation.pptx`.
+## FINAL package — silicon number OS0012, run sig5 (2026-12-22)
+Private `submission/OS0012/` (= `runs/sig5/tapeout/`, promoted 2026-12-22).
+Full check list + waivers: `submission/OS0012/SIGNOFF.md`. Earlier package final2 (md5 04f26d86...) is SUPERSEDED
+(8 metal max-width violations, rule 10.5.1) -- do not upload it.
 
-| Check on the final GDS | Result |
-|---|---|
-| Top cell | `OSXXXX` (placeholder; becomes the issued number) |
-| Bbox | (0,0)-(3000,3000) µm |
-| SCL DRC | 0 violations |
-| SCL LVS (final GDS vs chip netlist) | Congratulations! Netlists match |
-| 0.005 µm grid, geometry made by this flow | 0 off-grid of 49 605 coordinates checked |
-| 0.005 µm grid, SCL-supplied geometry | 735 off-grid, all inside SCL's own pad cells (BPT101, ASPAD00, IPSH00, SPAD00, PVDD01, OTPD02, PVSS01) and the frame3mmx3mm rings, kept exactly as delivered |
-| Placement test with a dummy 116 × 40 µm block (run t1) | placed at (98,98) µm beside the SCL logo, 0 clashes, DRC 0, LVS match |
+| Upload | File | Check |
+|---|---|---|
+| GDSII | `OS0012_I2CPWM_22122026_v1.gds` (1,880,534 B) | top cell `OS0012`, bbox (0,0)-(3000,3000) um |
+| DRC report | `OS0012_I2CPWM_22122026_v1_drc.txt` | SCL `cp8d_drc.drc` (KLayout 0.28.2): 0; re-run KLayout 0.30.5: 0 |
+| MD5 | `OS0012_I2CPWM_22122026_v1_md5.txt` | `de97c3ea5f3e6ae92cc0e38a02bcd8ec` |
+| Design files | `OS0012_I2CPWM_22122026_v1_design_files.zip` (no PDK files) | |
+| Presentation | `OS0012_I2CPWM_22122026_v1_presentation.pptx` | port into the portal template if one is published |
+| Extra | `extra/`: `_lvs.log` (Netlists match), `_assembly.txt`, `_layout.png`, KLayout 0.30.5 DRC, `CADENCE_SIDE_CHECKS.md` | |
+
+Signoff (sig5, reproduced by sig7 -- geometry identical, only GDS timestamps differ): route 0 viol; DRC 0 core/chip/
+tape-out; LVS match x3; antenna 0; max metal width 0; STA met min/typ/max (setup max +62.224 ns, hold min +0.546 ns @
+10 MHz); GLS 53/0 zero/typ/min/max (Icarus and Xcelium); power 16.1 mW; worst IR drop 2.73 mV.
+Waiver: clock-root slew 2.04 ns vs lib max_transition 1.5 ns (timing met with it included).
+
+Silicon-number block: SCL `OS0012.gds` (270 x 60 um) inserted by translation only at origin **(2665, 100) um**,
+bbox (2665,100)-(2935,160), bottom-right corner pocket, 15 um from every shape, 0 clashes at 5 um.
+Coach-side comparison: all 152 shapes of the block top cell and its 3 character cells are identical to SCL's file.
+Its top cell is stored as `OS0012_SILNO` because the chip top cell must itself be named `OS0012`.
+The auto-placement search failed for this block size (final1); position given with `SN_XY`.
+Grid: 2,030 of 52,085 coordinates off the 0.005 um grid, ALL in SCL-supplied geometry — 1,295 of them inside
+SCL's own silicon-number block, the rest in pad cells and frame rings. Own geometry: 0.
 
 ## Known deviations to declare
-- The SCL pad cells and the standard 3 mm frame rings contain coordinates on a 0.001 µm grid (e.g. BPT101
-  metal1 at x = 1.750, y = 245.949 µm). They are used unmodified as the procedure requires for the standard
-  pad frames; every shape created by this design is on the 0.005 µm grid. Ask SCL if they want this confirmed.
+- Clock-root slew 2.04 ns > lib max_transition 1.5 ns at clkbuf_0_clk (INVR05, strongest legal root; CDRI01 crashes CTS). Setup/hold met at all corners.
+- The silicon-number block's own top cell is renamed `OS0012_SILNO` (name clash with the required chip top cell); its geometry is unchanged.
+- The SCL pad cells and the standard 3 mm frame rings contain coordinates on a 0.001 µm grid. They are used unmodified
+  as the procedure requires for the standard pad frames; every shape created by this design is on the 0.005 µm grid.
 - IPSH00 pad internals are compared as a black box in LVS: the kit's IPSH00 layout contains devices its CDL
   does not; all its pin connections are checked. Unmodified SCL cell.
 - Timing uses the kit's typical library; the kit RC data are approximate, so 10 MHz is set with ~65 % slack.
