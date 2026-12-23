@@ -41,3 +41,7 @@ gate-level sim 53/53 at zero/typ/min/max delay. Details: `docs/RESULTS.md`, `doc
 ## Not in this repo
 SCL PDK files (liberty, LEF, cell GDS, DRC/LVS decks), the SCL-issued silicon-number block, and the final GDS
 (it contains SCL cell layouts). Those stay with the licensee.
+
+## Tuning log
+Every flow/RTL change — what was tuned, why, and what it did to DRC, timing, slew, cells and power — is in
+[`docs/TUNING_LOG.md`](docs/TUNING_LOG.md). Every new change adds a row there.
