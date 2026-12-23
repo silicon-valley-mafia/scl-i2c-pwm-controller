@@ -5,6 +5,7 @@ set -o pipefail
 cd "$(dirname "$0")/.."
 source flow/env.sh
 STAGES=${STAGES:-"sim synth fp pdn place cts route sta gds drc lvs chip chipdrc chiplvs shots tapeout"}
+echo "flow options: OPT=${OPT:-0} OPT_PERIOD=${OPT_PERIOD:-25} WIRE_RC=${WIRE_RC:-off} SRC_RUN=${SRC_RUN:-}"
 mkdir -p $RUN_DIR/{logs,reports} $RUN_DIR/results/{synthesis,floorplan,placement,cts,routing,gds}
 export PATH=/build/bin:$PATH
 G=$RUN_DIR/results/gds
@@ -26,7 +27,16 @@ for s in fp:floorplan pdn:pdn place:place cts:cts route:route sta:sta; do
   st $k
   openroad -exit flow/$f.tcl > $RUN_DIR/logs/$f.log 2>&1 || { tail -60 $RUN_DIR/logs/$f.log; fail $k; }
   grep -E "rows kept|Total wire|violations|DRC|WNS|wns|tns|Placement Analysis|utilization|Error|ERROR" $RUN_DIR/logs/$f.log | tail -25
+  if [ "$k" = route ] && [ "${DUMMY_M3:-0}" = 1 ]; then
+    D=$RUN_DIR/results/routing/${DESIGN_NAME}_rt
+    grep -vE '^TRACKS .* LAYER metal3 ;' $D.def > ${D}_clean.def
+    if grep -qE 'metal3|via2|M3_M2' ${D}_clean.def; then grep -nE 'metal3|via2|M3_M2' ${D}_clean.def | head; fail rt_clean_metal3_shapes; fi
+    export TECHLEF=$ORIG_TECHLEF
+    openroad -exit flow/rt_clean.tcl > $RUN_DIR/logs/rt_clean.log 2>&1 || { tail -40 $RUN_DIR/logs/rt_clean.log; fail rt_clean; }
+    tail -2 $RUN_DIR/logs/rt_clean.log
+  fi
 done
+[ "${DUMMY_M3:-0}" = 1 ] && export TECHLEF=$ORIG_TECHLEF
 if has sta; then cat $RUN_DIR/reports/sta_wns.rpt $RUN_DIR/reports/area.rpt; head -70 $RUN_DIR/reports/sta_setup.rpt; fi
 
 if has gds; then st gds
@@ -159,5 +169,46 @@ if has tapeout; then st tapeout
   cp $RUN_DIR/images/13_tapeout_full.png $TO/${BASE}_layout.png 2>/dev/null
   python3 flow/pack.py "$TO/${BASE}_design_files.zip" "$RUN_DIR"
   ls -l $TO
+fi
+# ---------------------------------------------------------------- extra signoff checks (2026-12-22)
+# equiv: RTL <-> routed netlist (yosys) | stacorners: min/typ/max liberty STA | power: power + PDNSim IR drop
+# antenna: ratio-ladder estimate (no SCL limits exist) | maxwidth: CP8D rule 10.5.1 (25 um), not in SCL's deck
+# gls (gate-level simulation) needs iverilog -> it is a workflow host step, not a stage here.
+FINAL_GDS=$(ls $RUN_DIR/tapeout/*.gds 2>/dev/null | head -1); FINAL_TOP=${SILICON_NO:-OSXXXX}
+[ -n "$FINAL_GDS" ] || { FINAL_GDS=$CH/$CTOP.gds; FINAL_TOP=$CTOP; }
+if has equiv; then st equiv
+  yosys -c flow/equiv.tcl > $RUN_DIR/logs/equiv.log 2>&1; echo "equiv exit $?"
+  tail -4 $RUN_DIR/reports/equiv_status.txt 2>/dev/null; grep -E "BMC RESULT|INDUCTION RESULT|ERROR" $RUN_DIR/logs/equiv.log | tail -6
+fi
+if has stacorners; then st stacorners
+  openroad -exit flow/sta_corners.tcl > $RUN_DIR/logs/sta_corners.log 2>&1 || { tail -40 $RUN_DIR/logs/sta_corners.log; fail stacorners; }
+  cat $RUN_DIR/reports/sta_corners.txt
+  for c in min typ max; do echo "-- $c setup: $(grep -m1 -E 'slack' $RUN_DIR/reports/sta_setup_$c.rpt)  hold: $(grep -m1 -E 'slack' $RUN_DIR/reports/sta_hold_$c.rpt)"; done
+  grep -iE "violat|slew|cap" $RUN_DIR/reports/sta_corners_drv.rpt | head -10; grep -iE "error|sdf \(" $RUN_DIR/logs/sta_corners.log | head
+fi
+if has stawire; then st stawire
+  openroad -exit flow/sta_wire.tcl > $RUN_DIR/logs/sta_wire.log 2>&1 || { tail -40 $RUN_DIR/logs/sta_wire.log; fail stawire; }
+  cat $RUN_DIR/reports/sta_wire.txt
+fi
+if has power; then st power
+  openroad -exit flow/power.tcl > $RUN_DIR/logs/power.log 2>&1; echo "power exit $?"
+  cat $RUN_DIR/reports/power.rpt
+  grep -iE "IR drop|worst|average|PSM|PDNSIM|error" $RUN_DIR/logs/power.log | tail -25
+fi
+if has antenna; then st antenna
+  klayout -b -r flow/antenna.drc -rd input=$FINAL_GDS -rd top_cell=$FINAL_TOP -rd report=$RUN_DIR/reports/antenna.lyrdb \
+     > $RUN_DIR/logs/antenna.log 2>&1 || { tail -30 $RUN_DIR/logs/antenna.log; fail antenna; }
+  python3 flow/drc_summary.py $RUN_DIR/reports/antenna.lyrdb | tee $RUN_DIR/reports/antenna_summary.txt
+fi
+if has maxwidth; then st maxwidth
+  klayout -b -r flow/maxwidth.py -rd gds=$FINAL_GDS -rd top=$FINAL_TOP -rd out=$RUN_DIR/reports/maxwidth.txt \
+     -rd kit_gds=$PADFRAME/pad_frame_gds/frame3mmx3mm.gds:$PADFRAME/klayout/gds/io_pad_cp8d.gds:${SN_GDS:-} \
+     > $RUN_DIR/logs/maxwidth.log 2>&1 || { tail -30 $RUN_DIR/logs/maxwidth.log; fail maxwidth; }
+  cat $RUN_DIR/reports/maxwidth.txt
+fi
+if has gdscmp; then st gdscmp
+  for s in submission/*/*.gds; do
+    klayout -b -r flow/gdscmp.py -rd a=$FINAL_GDS -rd b=$s > $RUN_DIR/reports/gdscmp.txt 2>&1; echo "gdscmp exit $?"; tail -3 $RUN_DIR/reports/gdscmp.txt
+  done
 fi
 echo "FLOW DONE"
