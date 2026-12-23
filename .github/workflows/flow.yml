@@ -23,12 +23,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
+      - name: Checkout public sources (flow, rtl, tb = the code that runs)
+        uses: actions/checkout@v4
+        with:
+          path: src
       - name: Fetch private design + kit
         env:
           KIT_PAT: ${{ secrets.KIT_PAT }}
         run: |
           git clone -q --depth 1 "https://x-access-token:${KIT_PAT}@github.com/silicon-valley-mafia/scl-i2c-pwm-controller-private.git" w
           echo "fetched private repo"
+          # the public repo is the source of truth for the code; private keeps portal files + results
+          for d in flow rtl tb; do rm -rf w/$d; cp -r src/$d w/$d; done
+          echo "sources: public @ $(git -C src rev-parse --short HEAD)"
           # licensed kit: clone the PDK repo itself (sparse: CP8D digital kit + pad frames only)
           git clone -q --depth 1 --filter=blob:none --sparse "https://x-access-token:${KIT_PAT}@github.com/silicon-valley-mafia/SCL_0.8-um-PDK.git" kit
           git -C kit sparse-checkout set SCL_CP8D_PDK_v1/digital_cp8d/my_dtech_cp8d/Open_Source_SCL_0.8micron_PDK_digital SCL_CP8D_PDK_v1/PadFrame_cp8d/Padframe_database
@@ -157,6 +164,7 @@ jobs:
           git config user.name "scl-flow-bot"
           git config user.email "scl-flow-bot@users.noreply.github.com"
           git add -f runs/${{ inputs.tag }}
-          git commit -q -m "flow ${{ inputs.tag }}: ${{ inputs.stages }} (public run ${{ github.run_id }})" || exit 0
+          git commit -q -m "flow ${{ inputs.tag }}: ${{ inputs.stages }} (public run ${{ github.run_id }}, src $(git -C ../src rev-parse --short HEAD))" || exit 0
+          git checkout -q -- . ; git clean -qfd -- flow rtl tb   # drop the overlay before rebasing
           for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
           echo "pushed"
