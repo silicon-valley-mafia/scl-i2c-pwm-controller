@@ -90,6 +90,7 @@ but it halves the IO timing window. sig5 is even. Check on every new run.
 | 43 | — | code moved to the public repo; Actions run the public code | anyone can clone and reproduce | — |
 | 44 | — | `DUMMY_M3` dummy layer uses synthetic values | no PDK numbers in a public file | — |
 | 45 | pub1 | full rebuild from public sources | prove reproducibility | layout IDENTICAL to the submission (gdscmp) |
+| 46 | — | `make_ppt.py` rebuilt into the 5 sections of the eChipHub Field-5 mail; numbers updated p1 → sig5; Xcelium cross-check, waivers, roadmap added; title picture resized | portal template not downloadable; old deck had p1 slack/hold | 21 slides, 0 shapes off-slide (geometric check) | the deck is generated, so a number change is one edit + rebuild |
 
 ## How to add an entry
 One row per change: run tag, file(s) changed, the symptom with its number, the measured effect with its number,
