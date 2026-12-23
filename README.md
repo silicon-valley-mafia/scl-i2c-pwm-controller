@@ -7,6 +7,18 @@ I2C-controlled 4-channel PWM / H-bridge controller with dead-time and fault inpu
 Everything needed to reproduce the results is here **except the PDK**, which is licensed by SCL and is never
 committed to this repo. Get it from eChipHub (`SCL_CP8D_PDK_v1`).
 
+## Documentation
+| Doc | Read it for |
+|---|---|
+| [`docs/SPEC.md`](docs/SPEC.md) | features, register map, I2C protocol, pins, test plans |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the RTL works: I2C FSM, timebase, dead-time, fault path |
+| [`docs/PINOUT.md`](docs/PINOUT.md) | pad numbers and pad cells |
+| [`docs/FLOW.md`](docs/FLOW.md) | every flow stage, options, chip assembly, reading a run |
+| [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | testbench, gate-level sim, STA, DRC/LVS, waivers |
+| [`docs/RESULTS.md`](docs/RESULTS.md) / [`docs/TAPEOUT.md`](docs/TAPEOUT.md) | signoff numbers, upload set |
+| [`docs/TIMING_OPT.md`](docs/TIMING_OPT.md) | timing study |
+| [`docs/TUNING_LOG.md`](docs/TUNING_LOG.md) | every change and its effect |
+
 ## Repository
 | Path | Contents |
 |---|---|
